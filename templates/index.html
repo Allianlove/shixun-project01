@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block content %}
+{% if user %}
+    <div class="card welcome-card">
+        <h2 class="card-title">欢迎回来，{{ user['username'] }}！</h2>
+        <div class="user-info">
+            <h3>用户信息</h3>
+            <ul class="info-list">
+                <li><span class="info-label">用户名：</span>{{ user['username'] }}</li>
+                <li><span class="info-label">密码：</span>••••••••（已加密存储）</li>
+                <li><span class="info-label">邮箱：</span>{{ user['email'] }}</li>
+                <li><span class="info-label">手机：</span>{{ user['phone'] }}</li>
+                <li><span class="info-label">角色：</span>{{ user['role'] }}</li>
+                <li><span class="info-label">余额：</span>{{ user['balance'] }}</li>
+            </ul>
+        </div>
+
+        <!-- 搜索区域 -->
+        <div class="search-section">
+            <h3>用户搜索</h3>
+            <form method="GET" action="/search" class="search-form">
+                <input type="text" name="keyword" class="search-input" placeholder="搜索用户名或邮箱..." value="{{ keyword or '' }}" required>
+                <button type="submit" class="btn btn-primary btn-search">搜索</button>
+            </form>
+        </div>
+
+        {% if search_results is not none %}
+        <div class="search-results-section">
+            {% if search_results %}
+                <h3>搜索结果（共 {{ search_results|length }} 条）</h3>
+                <table class="result-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>用户名</th>
+                            <th>邮箱</th>
+                            <th>手机</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in search_results %}
+                        <tr>
+                            <td>{{ r.id }}</td>
+                            <td>{{ r.username }}</td>
+                            <td>{{ r.email }}</td>
+                            <td>{{ r.phone }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                <p class="no-results">无搜索结果</p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <a href="/logout" class="btn btn-secondary">退出登录</a>
+    </div>
+{% else %}
+    <div class="card guest-card">
+        <h2 class="card-title">请先登录</h2>
+        <p class="guest-text">您尚未登录，请先登录以查看用户信息。</p>
+        <a href="/login" class="btn btn-primary">前往登录</a>
+    </div>
+{% endif %}
+{% endblock %}

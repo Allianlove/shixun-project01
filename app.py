@@ -1,0 +1,184 @@
+import os
+import sqlite3
+from flask import Flask, render_template, request, redirect, session
+from werkzeug.security import generate_password_hash, check_password_hash
+
+app = Flask(__name__)
+app.secret_key = os.environ.get("SECRET_KEY", "dev-key-2025-replace-in-production")
+
+USERS = {
+    "admin": {
+        "username": "admin",
+        "password": generate_password_hash("admin123"),
+        "role": "admin",
+        "email": "admin@example.com",
+        "phone": "13800138000",
+        "balance": 99999
+    },
+    "alice": {
+        "username": "alice",
+        "password": generate_password_hash("alice2025"),
+        "role": "user",
+        "email": "alice@example.com",
+        "phone": "13900139001",
+        "balance": 100
+    }
+}
+
+import logging
+logging.basicConfig(level=logging.INFO, format="%(message)s")
+sql_logger = logging.getLogger("sql_debug")
+
+import re
+
+
+def sanitize_input(value, max_length=100):
+    """过滤用户输入：去除前后空白、限制长度、移除危险控制字符"""
+    if value is None:
+        return ""
+    value = str(value).strip()
+    value = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", value)  # 移除控制字符
+    return value[:max_length]
+
+
+def is_safe_input(value):
+    """检查输入是否包含 SQL 注入危险字符"""
+    if re.search(r"[\"';\\]", value):
+        return False
+    return True
+
+
+def init_db():
+    """初始化 SQLite 数据库，创建 users 表并插入默认用户"""
+    os.makedirs("data", exist_ok=True)
+    conn = sqlite3.connect("data/users.db")
+    c = conn.cursor()
+    c.execute("""CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT UNIQUE NOT NULL,
+        password TEXT NOT NULL,
+        email TEXT,
+        phone TEXT
+    )""")
+    c.execute("INSERT OR IGNORE INTO users (username, password, email, phone) VALUES (?, ?, ?, ?)",
+              ("admin", "admin123", "admin@example.com", "13800138000"))
+    c.execute("INSERT OR IGNORE INTO users (username, password, email, phone) VALUES (?, ?, ?, ?)",
+              ("alice", "alice2025", "alice@example.com", "13900139001"))
+    conn.commit()
+    conn.close()
+
+
+def get_safe_user_info(username):
+    """返回脱敏后的用户信息（不包含密码字段）"""
+    if username in USERS:
+        info = USERS[username].copy()
+        info.pop("password", None)
+        return info
+    # 尝试从 SQLite 查询注册用户
+    conn = sqlite3.connect("data/users.db")
+    conn.row_factory = sqlite3.Row
+    c = conn.cursor()
+    c.execute("SELECT username, email, phone FROM users WHERE username = ?", (username,))
+    row = c.fetchone()
+    conn.close()
+    if row:
+        return dict(row)
+    return None
+
+
+@app.route("/")
+def index():
+    username = session.get("username")
+    user_info = get_safe_user_info(username)
+    return render_template("index.html", user=user_info, search_results=None, keyword="")
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        username = sanitize_input(request.form.get("username"))
+        password = sanitize_input(request.form.get("password"))
+        # 先检查内存 USERS 字典（admin/alice，bcrypt 哈希密码）
+        if username in USERS and check_password_hash(USERS[username]["password"], password):
+            session["username"] = username
+            return redirect("/")
+        # 再检查 SQLite 数据库（注册用户，明文密码）
+        conn = sqlite3.connect("data/users.db")
+        conn.row_factory = sqlite3.Row
+        c = conn.cursor()
+        # 使用参数化查询防止 SQL 注入
+        sql = "SELECT password FROM users WHERE username = ?"
+        sql_logger.info(f"[LOGIN SQL]: {sql} [params: username={username}]")
+        c.execute(sql, (username,))
+        row = c.fetchone()
+        conn.close()
+        if row is not None and row["password"] == password:
+            session["username"] = username
+            return redirect("/")
+        return render_template("login.html", error="用户名或密码错误！")
+    registered = request.args.get("registered")
+    return render_template("login.html", registered=registered)
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    error = None
+    if request.method == "POST":
+        username = sanitize_input(request.form.get("username"))
+        password = sanitize_input(request.form.get("password"))
+        email = sanitize_input(request.form.get("email"))
+        phone = sanitize_input(request.form.get("phone"))
+
+        # 输入安全校验：拒绝包含 SQL 危险字符的输入
+        if not is_safe_input(username) or not is_safe_input(password) \
+           or not is_safe_input(email) or not is_safe_input(phone):
+            return render_template("register.html", error="输入包含非法字符，请重新输入！")
+
+        conn = sqlite3.connect("data/users.db")
+        c = conn.cursor()
+        # 使用参数化查询防止 SQL 注入
+        sql = "INSERT INTO users (username, password, email, phone) VALUES (?, ?, ?, ?)"
+        sql_logger.info(f"[REGISTER SQL]: {sql} [params: username={username}, email={email}, phone={phone}]")
+        try:
+            c.execute(sql, (username, password, email, phone))
+            conn.commit()
+        except sqlite3.IntegrityError:
+            return render_template("register.html", error="用户名已存在！")
+        finally:
+            conn.close()
+        return redirect("/login?registered=1")
+    return render_template("register.html", error=error)
+
+
+@app.route("/search")
+def search():
+    keyword = sanitize_input(request.args.get("keyword", ""))
+    results = []
+
+    if keyword:
+        conn = sqlite3.connect("data/users.db")
+        conn.row_factory = sqlite3.Row
+        c = conn.cursor()
+        # 使用参数化查询防止 SQL 注入
+        like_pattern = f"%{keyword}%"
+        sql = "SELECT id, username, email, phone FROM users WHERE username LIKE ? OR email LIKE ?"
+        sql_logger.info(f"[SEARCH SQL]: {sql} [params: {like_pattern}]")
+        c.execute(sql, (like_pattern, like_pattern))
+        rows = c.fetchall()
+        results = [dict(row) for row in rows]
+        conn.close()
+
+    username = session.get("username")
+    user_info = get_safe_user_info(username)
+    return render_template("index.html", user=user_info, search_results=results, keyword=keyword)
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect("/")
+
+
+if __name__ == "__main__":
+    init_db()
+    app.run(debug=True, host="0.0.0.0", port=5000)
