@@ -14,7 +14,8 @@ USERS = {
         "role": "admin",
         "email": "admin@example.com",
         "phone": "13800138000",
-        "balance": 99999
+        "balance": 99999,
+        "avatar_url": None
     },
     "alice": {
         "username": "alice",
@@ -22,9 +23,13 @@ USERS = {
         "role": "user",
         "email": "alice@example.com",
         "phone": "13900139001",
-        "balance": 100
+        "balance": 100,
+        "avatar_url": None
     }
 }
+
+# 存储 SQLite 注册用户的头像路径（内存映射）
+USER_AVATARS = {}
 
 import logging
 logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -83,7 +88,9 @@ def get_safe_user_info(username):
     row = c.fetchone()
     conn.close()
     if row:
-        return dict(row)
+        info = dict(row)
+        info["avatar_url"] = USER_AVATARS.get(username)
+        return info
     return None
 
 
@@ -179,6 +186,7 @@ def upload():
     """头像上传页面，需要登录才能访问"""
     if "username" not in session:
         return redirect("/login")
+    username = session["username"]
     uploaded_file_url = None
     error = None
     if request.method == "POST":
@@ -189,6 +197,11 @@ def upload():
             os.makedirs(save_dir, exist_ok=True)
             file.save(os.path.join(save_dir, filename))
             uploaded_file_url = f"/static/uploads/{filename}"
+            # 将头像路径保存到用户记录
+            if username in USERS:
+                USERS[username]["avatar_url"] = uploaded_file_url
+            else:
+                USER_AVATARS[username] = uploaded_file_url
         else:
             error = "请先选择一个文件！"
     return render_template("upload.html", uploaded_file_url=uploaded_file_url, error=error)

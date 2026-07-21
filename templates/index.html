@@ -2,7 +2,12 @@
 {% block content %}
 {% if user %}
     <div class="card welcome-card">
-        <h2 class="card-title">欢迎回来，{{ user['username'] }}！</h2>
+        <div class="welcome-header">
+            {% if user.get('avatar_url') %}
+                <img src="{{ user['avatar_url'] }}" alt="头像" class="avatar-photo">
+            {% endif %}
+            <h2 class="card-title">欢迎回来，{{ user['username'] }}！</h2>
+        </div>
         <div class="user-info">
             <h3>用户信息</h3>
             <ul class="info-list">
