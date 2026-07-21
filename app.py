@@ -5,6 +5,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "dev-key-2025-replace-in-production")
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024  # 16MB
 
 USERS = {
     "admin": {
@@ -171,6 +172,31 @@ def search():
     username = session.get("username")
     user_info = get_safe_user_info(username)
     return render_template("index.html", user=user_info, search_results=results, keyword=keyword)
+
+
+@app.route("/upload", methods=["GET", "POST"])
+def upload():
+    """头像上传页面，需要登录才能访问"""
+    if "username" not in session:
+        return redirect("/login")
+    uploaded_file_url = None
+    error = None
+    if request.method == "POST":
+        file = request.files.get("file")
+        if file and file.filename:
+            filename = os.path.basename(file.filename)
+            save_dir = os.path.join(app.root_path, "static", "uploads")
+            os.makedirs(save_dir, exist_ok=True)
+            file.save(os.path.join(save_dir, filename))
+            uploaded_file_url = f"/static/uploads/{filename}"
+        else:
+            error = "请先选择一个文件！"
+    return render_template("upload.html", uploaded_file_url=uploaded_file_url, error=error)
+
+
+@app.errorhandler(413)
+def too_large(e):
+    return render_template("upload.html", uploaded_file_url=None, error="文件过大！最大允许 16MB。"), 413
 
 
 @app.route("/logout")

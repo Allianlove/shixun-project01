@@ -297,3 +297,61 @@ body {
 .form-link:hover {
     text-decoration: underline;
 }
+
+/* 上传头像 */
+.upload-shortcut {
+    margin-bottom: 20px;
+    text-align: center;
+}
+
+.file-input {
+    width: 100%;
+    padding: 8px 0;
+    font-size: 14px;
+}
+
+.upload-result {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid #eee;
+    text-align: center;
+}
+
+.upload-result h3 {
+    font-size: 16px;
+    color: #27ae60;
+    margin-bottom: 16px;
+}
+
+.preview-box {
+    margin-bottom: 16px;
+}
+
+.avatar-preview {
+    max-width: 200px;
+    max-height: 200px;
+    border-radius: 50%;
+    border: 3px solid #667eea;
+    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+    object-fit: cover;
+}
+
+.file-link {
+    font-size: 13px;
+    color: #888;
+    word-break: break-all;
+}
+
+.file-link a {
+    color: #667eea;
+    text-decoration: none;
+}
+
+.file-link a:hover {
+    text-decoration: underline;
+}
+
+.back-link {
+    margin-top: 20px;
+    text-align: center;
+}
