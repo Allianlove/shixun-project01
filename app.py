@@ -30,12 +30,30 @@ USERS = {
 
 # 存储 SQLite 注册用户的头像路径（内存映射）
 USER_AVATARS = {}
+# 存储 SQLite 注册用户的余额（内存映射）
+USER_BALANCES = {}
 
 import logging
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 sql_logger = logging.getLogger("sql_debug")
 
 import re
+
+
+@app.context_processor
+def inject_user_id():
+    """向所有模板注入当前登录用户的数据库 ID"""
+    username = session.get("username")
+    uid = None
+    if username:
+        conn = sqlite3.connect("data/users.db")
+        c = conn.cursor()
+        c.execute("SELECT id FROM users WHERE username = ?", (username,))
+        row = c.fetchone()
+        conn.close()
+        if row:
+            uid = row[0]
+    return dict(current_user_id=uid)
 
 
 def sanitize_input(value, max_length=100):
@@ -90,6 +108,8 @@ def get_safe_user_info(username):
     if row:
         info = dict(row)
         info["avatar_url"] = USER_AVATARS.get(username)
+        info["balance"] = USER_BALANCES.get(username, 0)
+        info["role"] = "user"
         return info
     return None
 
@@ -210,6 +230,76 @@ def upload():
 @app.errorhandler(413)
 def too_large(e):
     return render_template("upload.html", uploaded_file_url=None, error="文件过大！最大允许 16MB。"), 413
+
+
+@app.route("/profile")
+def profile():
+    """个人中心，按 user_id 查询资料"""
+    if "username" not in session:
+        return redirect("/login")
+    user_id = request.args.get("user_id", type=int)
+    if user_id is None:
+        return "缺少 user_id 参数", 400
+
+    conn = sqlite3.connect("data/users.db")
+    conn.row_factory = sqlite3.Row
+    c = conn.cursor()
+    sql = "SELECT id, username, email, phone FROM users WHERE id = ?"
+    c.execute(sql, (user_id,))
+    row = c.fetchone()
+    conn.close()
+
+    if row is None:
+        return "用户不存在", 404
+
+    user_data = dict(row)
+    username = user_data["username"]
+
+    # 合并余额
+    if username in USERS:
+        user_data["balance"] = USERS[username]["balance"]
+        user_data["role"] = USERS[username].get("role", "user")
+    else:
+        user_data["balance"] = USER_BALANCES.get(username, 0)
+        user_data["role"] = "user"
+
+    # 合并头像
+    if username in USERS:
+        user_data["avatar_url"] = USERS[username].get("avatar_url")
+    else:
+        user_data["avatar_url"] = USER_AVATARS.get(username)
+
+    return render_template("profile.html", profile_user=user_data)
+
+
+@app.route("/recharge", methods=["POST"])
+def recharge():
+    """充值，不校验金额正负"""
+    if "username" not in session:
+        return redirect("/login")
+    user_id = request.form.get("user_id", type=int)
+    amount = request.form.get("amount", type=float, default=0)
+
+    if user_id is None:
+        return "缺少 user_id 参数", 400
+
+    conn = sqlite3.connect("data/users.db")
+    c = conn.cursor()
+    c.execute("SELECT username FROM users WHERE id = ?", (user_id,))
+    row = c.fetchone()
+    conn.close()
+
+    if row is None:
+        return "用户不存在", 404
+
+    username = row[0]
+
+    if username in USERS:
+        USERS[username]["balance"] = USERS[username]["balance"] + amount
+    else:
+        USER_BALANCES[username] = USER_BALANCES.get(username, 0) + amount
+
+    return redirect(f"/profile?user_id={user_id}")
 
 
 @app.route("/logout")
