@@ -306,20 +306,30 @@ def recharge():
 
 @app.route("/page")
 def dynamic_page():
-    """动态加载页面文件，不校验路径安全性"""
+    """动态加载页面文件，限制读取范围在 pages/ 目录内"""
     name = request.args.get("name", "")
     page_content = None
     page_error = None
 
     if name:
-        file_path = os.path.join("pages", name)
-        if os.path.isfile(file_path):
-            with open(file_path, "r", encoding="utf-8") as f:
+        # 获取 pages/ 目录的绝对路径
+        pages_dir = os.path.join(app.root_path, "pages")
+        # 获取 pages/ 目录的真实路径（解析符号链接）
+        pages_dir_real = os.path.realpath(pages_dir)
+
+        # 尝试精确匹配
+        file_path = os.path.join(pages_dir, name)
+        file_real = os.path.realpath(file_path)
+        # 检查是否在 pages/ 目录内且文件存在
+        if file_real.startswith(pages_dir_real + os.sep) and os.path.isfile(file_real):
+            with open(file_real, "r", encoding="utf-8") as f:
                 page_content = f.read()
         else:
-            file_path = os.path.join("pages", name + ".html")
-            if os.path.isfile(file_path):
-                with open(file_path, "r", encoding="utf-8") as f:
+            # 尝试加 .html 后缀
+            file_path = os.path.join(pages_dir, name + ".html")
+            file_real = os.path.realpath(file_path)
+            if file_real.startswith(pages_dir_real + os.sep) and os.path.isfile(file_real):
+                with open(file_real, "r", encoding="utf-8") as f:
                     page_content = f.read()
             else:
                 page_error = "页面不存在"
