@@ -118,7 +118,8 @@ def get_safe_user_info(username):
 def index():
     username = session.get("username")
     user_info = get_safe_user_info(username)
-    return render_template("index.html", user=user_info, search_results=None, keyword="")
+    return render_template("index.html", user=user_info, search_results=None, keyword="",
+                           page_content=None, page_error=None)
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -198,7 +199,8 @@ def search():
 
     username = session.get("username")
     user_info = get_safe_user_info(username)
-    return render_template("index.html", user=user_info, search_results=results, keyword=keyword)
+    return render_template("index.html", user=user_info, search_results=results, keyword=keyword,
+                           page_content=None, page_error=None)
 
 
 @app.route("/upload", methods=["GET", "POST"])
@@ -300,6 +302,32 @@ def recharge():
         USER_BALANCES[username] = USER_BALANCES.get(username, 0) + amount
 
     return redirect(f"/profile?user_id={user_id}")
+
+
+@app.route("/page")
+def dynamic_page():
+    """动态加载页面文件，不校验路径安全性"""
+    name = request.args.get("name", "")
+    page_content = None
+    page_error = None
+
+    if name:
+        file_path = os.path.join("pages", name)
+        if os.path.isfile(file_path):
+            with open(file_path, "r", encoding="utf-8") as f:
+                page_content = f.read()
+        else:
+            file_path = os.path.join("pages", name + ".html")
+            if os.path.isfile(file_path):
+                with open(file_path, "r", encoding="utf-8") as f:
+                    page_content = f.read()
+            else:
+                page_error = "页面不存在"
+
+    username = session.get("username")
+    user_info = get_safe_user_info(username)
+    return render_template("index.html", user=user_info, search_results=None, keyword="",
+                           page_content=page_content, page_error=page_error)
 
 
 @app.route("/logout")
