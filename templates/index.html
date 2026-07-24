@@ -81,7 +81,7 @@
 
 {% if page_content %}
     <div class="card page-content-card">
-        {{ page_content | safe }}
+        {{ page_content | replace('\n', '<br>') | safe }}
     </div>
 {% elif page_error %}
     <div class="card page-content-card">

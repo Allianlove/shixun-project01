@@ -38,11 +38,29 @@ logging.basicConfig(level=logging.INFO, format="%(message)s")
 sql_logger = logging.getLogger("sql_debug")
 
 import re
+import secrets
+import hashlib
+
+
+def generate_csrf_token():
+    """生成 CSRF Token 并存入 session"""
+    if "_csrf_token" not in session:
+        session["_csrf_token"] = secrets.token_hex(32)
+    return session["_csrf_token"]
+
+
+def validate_csrf_token():
+    """校验 CSRF Token，失败时返回 False"""
+    token = request.form.get("_csrf_token")
+    stored = session.get("_csrf_token")
+    if not token or not stored:
+        return False
+    return token == stored
 
 
 @app.context_processor
-def inject_user_id():
-    """向所有模板注入当前登录用户的数据库 ID"""
+def inject_globals():
+    """向所有模板注入全局变量"""
     username = session.get("username")
     uid = None
     if username:
@@ -53,7 +71,7 @@ def inject_user_id():
         conn.close()
         if row:
             uid = row[0]
-    return dict(current_user_id=uid)
+    return dict(current_user_id=uid, csrf_token=generate_csrf_token())
 
 
 def sanitize_input(value, max_length=100):
@@ -66,8 +84,8 @@ def sanitize_input(value, max_length=100):
 
 
 def is_safe_input(value):
-    """检查输入是否包含 SQL 注入危险字符"""
-    if re.search(r"[\"';\\]", value):
+    """检查输入是否包含 SQL 注入或 XSS 危险字符"""
+    if re.search(r"[\"';\\<>]", value):
         return False
     return True
 
@@ -125,6 +143,8 @@ def index():
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
+        if not validate_csrf_token():
+            return render_template("login.html", error="无效的请求，请重试！")
         username = sanitize_input(request.form.get("username"))
         password = sanitize_input(request.form.get("password"))
         # 先检查内存 USERS 字典（admin/alice，bcrypt 哈希密码）
@@ -153,6 +173,8 @@ def login():
 def register():
     error = None
     if request.method == "POST":
+        if not validate_csrf_token():
+            return render_template("register.html", error="无效的请求，请重试！")
         username = sanitize_input(request.form.get("username"))
         password = sanitize_input(request.form.get("password"))
         email = sanitize_input(request.form.get("email"))
@@ -212,18 +234,25 @@ def upload():
     uploaded_file_url = None
     error = None
     if request.method == "POST":
+        if not validate_csrf_token():
+            return render_template("upload.html", uploaded_file_url=None, error="无效的请求，请重试！")
         file = request.files.get("file")
         if file and file.filename:
             filename = os.path.basename(file.filename)
-            save_dir = os.path.join(app.root_path, "static", "uploads")
-            os.makedirs(save_dir, exist_ok=True)
-            file.save(os.path.join(save_dir, filename))
-            uploaded_file_url = f"/static/uploads/{filename}"
-            # 将头像路径保存到用户记录
-            if username in USERS:
-                USERS[username]["avatar_url"] = uploaded_file_url
+            # 移除文件名中的 XSS 危险字符
+            filename = re.sub(r'[<>\'"]', '', filename)
+            if not filename:
+                error = "文件名不合法！"
             else:
-                USER_AVATARS[username] = uploaded_file_url
+                save_dir = os.path.join(app.root_path, "static", "uploads")
+                os.makedirs(save_dir, exist_ok=True)
+                file.save(os.path.join(save_dir, filename))
+                uploaded_file_url = f"/static/uploads/{filename}"
+                # 将头像路径保存到用户记录
+                if username in USERS:
+                    USERS[username]["avatar_url"] = uploaded_file_url
+                else:
+                    USER_AVATARS[username] = uploaded_file_url
         else:
             error = "请先选择一个文件！"
     return render_template("upload.html", uploaded_file_url=uploaded_file_url, error=error)
@@ -280,6 +309,8 @@ def recharge():
     """充值，不校验金额正负"""
     if "username" not in session:
         return redirect("/login")
+    if not validate_csrf_token():
+        return redirect("/")
     user_id = request.form.get("user_id", type=int)
     amount = request.form.get("amount", type=float, default=0)
 
@@ -307,9 +338,11 @@ def recharge():
 
 @app.route("/change-password", methods=["POST"])
 def change_password():
-    """修改密码，不校验原密码、不校验权限、不验证 CSRF"""
+    """修改密码，不校验原密码、不校验权限"""
     if "username" not in session:
         return redirect("/login")
+    if not validate_csrf_token():
+        return redirect("/")
 
     username = request.form.get("username")
     new_password = request.form.get("new_password")

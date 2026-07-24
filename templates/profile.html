@@ -25,6 +25,7 @@
     <div class="recharge-section">
         <h3>充值</h3>
         <form method="POST" action="/recharge" class="recharge-form">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="user_id" value="{{ profile_user['id'] }}">
             <div class="form-group">
                 <label for="amount">充值金额</label>
@@ -40,6 +41,7 @@
             <div class="error-message">新密码与当前密码相同，请使用不同的密码！</div>
         {% endif %}
         <form method="POST" action="/change-password" class="change-password-form">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="username" value="{{ profile_user['username'] }}">
             <div class="form-group">
                 <label for="new_password">新密码</label>
