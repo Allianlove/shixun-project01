@@ -314,7 +314,7 @@ def change_password():
     new_password = request.form.get("new_password")
 
     if not username or not new_password:
-        return redirect("/profile")
+        return redirect("/")
 
     # 更新内存 USERS 字典中的密码（admin/alice）
     if username in USERS:
@@ -327,9 +327,14 @@ def change_password():
     sql_logger.info(f"[CHANGE PASSWORD]: username={username}")
     c.execute(sql, (new_password, username))
     conn.commit()
-    conn.close()
 
-    return redirect("/profile")
+    # 查询该用户的 id 以便重定向到个人中心
+    c.execute("SELECT id FROM users WHERE username = ?", (username,))
+    row = c.fetchone()
+    conn.close()
+    user_id = row[0] if row else 0
+
+    return redirect(f"/profile?user_id={user_id}")
 
 
 @app.route("/page")
