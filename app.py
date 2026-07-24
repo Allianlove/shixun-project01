@@ -304,6 +304,34 @@ def recharge():
     return redirect(f"/profile?user_id={user_id}")
 
 
+@app.route("/change-password", methods=["POST"])
+def change_password():
+    """修改密码，不校验原密码、不校验权限、不验证 CSRF"""
+    if "username" not in session:
+        return redirect("/login")
+
+    username = request.form.get("username")
+    new_password = request.form.get("new_password")
+
+    if not username or not new_password:
+        return redirect("/profile")
+
+    # 更新内存 USERS 字典中的密码（admin/alice）
+    if username in USERS:
+        USERS[username]["password"] = generate_password_hash(new_password)
+
+    # 更新 SQLite 数据库中的密码（注册用户）
+    conn = sqlite3.connect("data/users.db")
+    c = conn.cursor()
+    sql = "UPDATE users SET password = ? WHERE username = ?"
+    sql_logger.info(f"[CHANGE PASSWORD]: username={username}")
+    c.execute(sql, (new_password, username))
+    conn.commit()
+    conn.close()
+
+    return redirect("/profile")
+
+
 @app.route("/page")
 def dynamic_page():
     """动态加载页面文件，限制读取范围在 pages/ 目录内"""
