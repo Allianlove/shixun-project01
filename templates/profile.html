@@ -36,6 +36,9 @@
 
     <div class="change-password-section">
         <h3>修改密码</h3>
+        {% if same_password %}
+            <div class="error-message">新密码与当前密码相同，请使用不同的密码！</div>
+        {% endif %}
         <form method="POST" action="/change-password" class="change-password-form">
             <input type="hidden" name="username" value="{{ profile_user['username'] }}">
             <div class="form-group">

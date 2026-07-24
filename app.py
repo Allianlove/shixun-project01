@@ -271,7 +271,8 @@ def profile():
     else:
         user_data["avatar_url"] = USER_AVATARS.get(username)
 
-    return render_template("profile.html", profile_user=user_data)
+    same_password = request.args.get("same_password")
+    return render_template("profile.html", profile_user=user_data, same_password=same_password)
 
 
 @app.route("/recharge", methods=["POST"])
@@ -315,6 +316,29 @@ def change_password():
 
     if not username or not new_password:
         return redirect("/")
+
+    # 检查新密码是否与当前密码相同
+    same_password = False
+    if username in USERS:
+        if check_password_hash(USERS[username]["password"], new_password):
+            same_password = True
+    else:
+        conn = sqlite3.connect("data/users.db")
+        c = conn.cursor()
+        c.execute("SELECT password FROM users WHERE username = ?", (username,))
+        row = c.fetchone()
+        conn.close()
+        if row and row[0] == new_password:
+            same_password = True
+
+    if same_password:
+        conn2 = sqlite3.connect("data/users.db")
+        c2 = conn2.cursor()
+        c2.execute("SELECT id FROM users WHERE username = ?", (username,))
+        row2 = c2.fetchone()
+        conn2.close()
+        user_id = row2[0] if row2 else 0
+        return redirect(f"/profile?user_id={user_id}&same_password=1")
 
     # 更新内存 USERS 字典中的密码（admin/alice）
     if username in USERS:
