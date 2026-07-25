@@ -432,14 +432,14 @@ def dynamic_page():
 
 @app.route("/welcome")
 def welcome():
-    """个性化欢迎页面，使用 render_template_string 拼接"""
+    """个性化欢迎页面，使用 render_template_string（用户内容在模板处理后插入，防止 SSTI）"""
     name = request.args.get("name", "")
     if not name:
         content = "<h1>亲爱的用户，欢迎你！</h1>"
     else:
         content = f"<h1>欢迎你，{name}！</h1>"
 
-    html = f"""<!DOCTYPE html>
+    template = """<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
@@ -457,22 +457,26 @@ def welcome():
     </nav>
     <main class="container">
         <div class="card" style="text-align:center;">
-            {content}
+            __CONTENT__
             <p style="margin-top:20px;"><a href="/" class="form-link">← 返回首页</a></p>
         </div>
     </main>
 </body>
 </html>"""
-    return render_template_string(html)
+    # render_template_string 处理不含用户输入的模板（无 SSTI 风险）
+    rendered = render_template_string(template)
+    # 用户内容在模板处理后插入（{{ }} 不被 Jinja2 解析）
+    rendered = rendered.replace("__CONTENT__", content)
+    return rendered
 
 
 @app.route("/feedback", methods=["GET", "POST"])
 def feedback():
-    """反馈页面，使用 render_template_string 拼接"""
+    """反馈页面，使用 render_template_string（用户内容在模板处理后插入，防止 SSTI）"""
     if request.method == "POST":
         name = request.form.get("name", "")
         message = request.form.get("message", "")
-        result_html = f"""<!DOCTYPE html>
+        result_template = """<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
@@ -491,18 +495,23 @@ def feedback():
     </nav>
     <main class="container">
         <div class="card">
-            <h2 class="card-title">{name} 的反馈：</h2>
+            <h2 class="card-title">__NAME__ 的反馈：</h2>
             <div style="padding:20px 0;font-size:15px;color:#555;line-height:1.8;">
-                <p>{message}</p>
+                <p>__MESSAGE__</p>
             </div>
             <p style="margin-top:20px;"><a href="/feedback" class="form-link">← 返回反馈页面</a></p>
         </div>
     </main>
 </body>
 </html>"""
-        return render_template_string(result_html)
+        # render_template_string 处理不含用户输入的模板（无 SSTI 风险）
+        rendered = render_template_string(result_template)
+        # 用户内容在模板处理后插入（{{ }} 不被 Jinja2 解析）
+        rendered = rendered.replace("__NAME__", name)
+        rendered = rendered.replace("__MESSAGE__", message)
+        return rendered
 
-    form_html = """<!DOCTYPE html>
+    form_template = """<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
@@ -538,7 +547,7 @@ def feedback():
     </main>
 </body>
 </html>"""
-    return render_template_string(form_html)
+    return render_template_string(form_template)
 
 
 @app.route("/logout")
