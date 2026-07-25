@@ -1,6 +1,6 @@
 import os
 import sqlite3
-from flask import Flask, render_template, request, redirect, session
+from flask import Flask, render_template, render_template_string, request, redirect, session
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
@@ -428,6 +428,117 @@ def dynamic_page():
     user_info = get_safe_user_info(username)
     return render_template("index.html", user=user_info, search_results=None, keyword="",
                            page_content=page_content, page_error=page_error)
+
+
+@app.route("/welcome")
+def welcome():
+    """个性化欢迎页面，使用 render_template_string 拼接"""
+    name = request.args.get("name", "")
+    if not name:
+        content = "<h1>亲爱的用户，欢迎你！</h1>"
+    else:
+        content = f"<h1>欢迎你，{name}！</h1>"
+
+    html = f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>欢迎页 - 用户管理系统</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">用户管理系统</div>
+        <div class="nav-menu">
+            <a href="/" class="nav-link">首页</a>
+            <a href="/feedback" class="nav-link">反馈</a>
+        </div>
+    </nav>
+    <main class="container">
+        <div class="card" style="text-align:center;">
+            {content}
+            <p style="margin-top:20px;"><a href="/" class="form-link">← 返回首页</a></p>
+        </div>
+    </main>
+</body>
+</html>"""
+    return render_template_string(html)
+
+
+@app.route("/feedback", methods=["GET", "POST"])
+def feedback():
+    """反馈页面，使用 render_template_string 拼接"""
+    if request.method == "POST":
+        name = request.form.get("name", "")
+        message = request.form.get("message", "")
+        result_html = f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>反馈结果 - 用户管理系统</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">用户管理系统</div>
+        <div class="nav-menu">
+            <a href="/" class="nav-link">首页</a>
+            <a href="/welcome" class="nav-link">欢迎页</a>
+            <a href="/feedback" class="nav-link">反馈</a>
+        </div>
+    </nav>
+    <main class="container">
+        <div class="card">
+            <h2 class="card-title">{name} 的反馈：</h2>
+            <div style="padding:20px 0;font-size:15px;color:#555;line-height:1.8;">
+                <p>{message}</p>
+            </div>
+            <p style="margin-top:20px;"><a href="/feedback" class="form-link">← 返回反馈页面</a></p>
+        </div>
+    </main>
+</body>
+</html>"""
+        return render_template_string(result_html)
+
+    form_html = """<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>反馈 - 用户管理系统</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">用户管理系统</div>
+        <div class="nav-menu">
+            <a href="/" class="nav-link">首页</a>
+            <a href="/welcome" class="nav-link">欢迎页</a>
+            <a href="/feedback" class="nav-link">反馈</a>
+        </div>
+    </nav>
+    <main class="container">
+        <div class="card">
+            <h2 class="card-title">用户反馈</h2>
+            <form method="POST" action="/feedback" class="feedback-form">
+                <div class="form-group">
+                    <label for="name">姓名</label>
+                    <input type="text" id="name" name="name" placeholder="请输入您的姓名" required>
+                </div>
+                <div class="form-group">
+                    <label for="message">留言</label>
+                    <textarea id="message" name="message" rows="5" placeholder="请输入您的反馈意见" required style="width:100%;padding:10px 14px;border:1px solid #ddd;border-radius:6px;font-size:14px;font-family:inherit;outline:none;"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">提交反馈</button>
+            </form>
+            <p style="margin-top:20px;text-align:center;"><a href="/" class="form-link">← 返回首页</a></p>
+        </div>
+    </main>
+</body>
+</html>"""
+    return render_template_string(form_html)
 
 
 @app.route("/logout")
