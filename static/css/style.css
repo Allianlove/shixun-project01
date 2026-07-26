@@ -498,3 +498,31 @@ body {
     line-height: 1.8;
     margin-bottom: 8px;
 }
+
+/* Ping 控制台输出 */
+.console-output {
+    margin-top: 20px;
+    background: #1a1a2e;
+    border-radius: 8px;
+    overflow: hidden;
+    font-family: "Courier New", Courier, monospace;
+}
+
+.console-header {
+    background: #16213e;
+    color: #00ff41;
+    padding: 10px 16px;
+    font-size: 13px;
+    border-bottom: 1px solid #0f3460;
+}
+
+.console-body {
+    padding: 16px;
+    margin: 0;
+    color: #00ff41;
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-all;
+    overflow-x: auto;
+}

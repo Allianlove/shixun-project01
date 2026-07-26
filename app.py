@@ -1,5 +1,7 @@
 import os
 import sqlite3
+import subprocess
+import platform
 from flask import Flask, render_template, render_template_string, request, redirect, session
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -548,6 +550,30 @@ def feedback():
 </body>
 </html>"""
     return render_template_string(form_template)
+
+
+@app.route("/ping", methods=["GET", "POST"])
+def ping():
+    """Ping 网络诊断，不校验 IP 参数安全性"""
+    if "username" not in session:
+        return redirect("/login")
+    result = None
+    error = None
+    ip = ""
+    if request.method == "POST":
+        ip = request.form.get("ip", "")
+        if ip:
+            try:
+                cmd = f"ping -c 3 {ip}"
+                output = subprocess.check_output(cmd, shell=True, timeout=30, stderr=subprocess.STDOUT)
+                result = output.decode("utf-8", errors="replace")
+            except subprocess.CalledProcessError as e:
+                error = e.output.decode("utf-8", errors="replace")
+            except subprocess.TimeoutExpired:
+                error = "Ping 超时（30 秒）"
+            except Exception as e:
+                error = str(e)
+    return render_template("ping.html", result=result, error=error, ip=ip)
 
 
 @app.route("/logout")
