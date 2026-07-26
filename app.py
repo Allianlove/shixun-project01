@@ -2,6 +2,7 @@ import os
 import sqlite3
 import subprocess
 import platform
+import shlex
 from flask import Flask, render_template, render_template_string, request, redirect, session
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -42,6 +43,24 @@ sql_logger = logging.getLogger("sql_debug")
 import re
 import secrets
 import hashlib
+import ipaddress
+
+
+def is_valid_target(host):
+    """验证 IP 地址或域名是否合法，防止命令注入"""
+    if not host or len(host) > 255:
+        return False
+    # 检查 IP 地址（IPv4 和 IPv6）
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        pass
+    # 检查域名格式
+    domain_pattern = r'^[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}$'
+    if re.match(domain_pattern, host):
+        return True
+    return False
 
 
 def generate_csrf_token():
@@ -554,25 +573,29 @@ def feedback():
 
 @app.route("/ping", methods=["GET", "POST"])
 def ping():
-    """Ping 网络诊断，不校验 IP 参数安全性"""
+    """Ping 网络诊断，使用参数化命令执行防止命令注入"""
     if "username" not in session:
         return redirect("/login")
     result = None
     error = None
     ip = ""
     if request.method == "POST":
-        ip = request.form.get("ip", "")
+        ip = request.form.get("ip", "").strip()
         if ip:
-            try:
-                cmd = f"ping -c 3 {ip}"
-                output = subprocess.check_output(cmd, shell=True, timeout=30, stderr=subprocess.STDOUT)
-                result = output.decode("utf-8", errors="replace")
-            except subprocess.CalledProcessError as e:
-                error = e.output.decode("utf-8", errors="replace")
-            except subprocess.TimeoutExpired:
-                error = "Ping 超时（30 秒）"
-            except Exception as e:
-                error = str(e)
+            # 验证目标是否合法
+            if not is_valid_target(ip):
+                error = "无效的 IP 地址或域名格式！"
+            else:
+                try:
+                    cmd = ["ping", "-c", "3", ip]
+                    output = subprocess.check_output(cmd, shell=False, timeout=30, stderr=subprocess.STDOUT)
+                    result = output.decode("utf-8", errors="replace")
+                except subprocess.CalledProcessError as e:
+                    error = e.output.decode("utf-8", errors="replace")
+                except subprocess.TimeoutExpired:
+                    error = "Ping 超时（30 秒）"
+                except Exception as e:
+                    error = str(e)
     return render_template("ping.html", result=result, error=error, ip=ip)
 
 
